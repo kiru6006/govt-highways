@@ -909,6 +909,11 @@ def generate_ministerial_report(
     total_exp = sum(p.expenditure_to_date_cr or 0 for p in projects)
     avg_prog = sum(p.physical_progress_pct or 0 for p in projects) / len(projects) if projects else 0.0
 
+    prj_ids = [p.id for p in projects]
+    critical_risk_count = sum(1 for p in projects if p.priority in ["CRITICAL", "HIGH"])
+    anomalies = db.query(AnomalyFinding).filter(AnomalyFinding.project_id.in_(prj_ids)).all() if prj_ids else []
+    computed_potential_exposure = round(sum(a.potential_exposure_cr for a in anomalies), 2)
+
     sections = []
 
     if req.include_financial:
@@ -918,8 +923,8 @@ def generate_ministerial_report(
             "summary": f"Portfolio expenditure stands at ₹{total_exp:.2f} Cr against sanctioned outlay of ₹{total_val:.2f} Cr (Financial Pace: {(total_exp/total_val*100 if total_val else 0):.1f}%).",
             "highlights": [
                 f"Current verified disbursements: ₹{total_exp:.2f} Cr.",
-                "Unamortized mobilization advances under active recovery: ₹14.80 Cr.",
-                "Non-BOQ variation claims pending Standing Finance Committee review: ₹42.10 Cr."
+                f"Portfolio project cohort: {len(projects)} active works.",
+                f"Detected financial leakage / exposure under audit scrutiny: ₹{computed_potential_exposure:.2f} Cr."
             ]
         })
 
@@ -1022,8 +1027,8 @@ def generate_ministerial_report(
             "total_sanctioned_cr": round(total_val, 2),
             "total_expenditure_cr": round(total_exp, 2),
             "avg_physical_progress_pct": round(avg_prog, 1),
-            "critical_risk_projects": 3,
-            "potential_exposure_cr": 54.00
+            "critical_risk_projects": critical_risk_count,
+            "potential_exposure_cr": computed_potential_exposure
         },
         sections=sections,
         recommended_decisions=dec_list,

@@ -10,7 +10,8 @@ from app.models import (
     LegalMatter, ZonePerformanceSnapshot, DepartmentDependency, Issue,
     StatutoryCommittee, Designation, DelegationOfAuthority, HistoricalPosting,
     Official, ServiceCategory, GovernmentDocumentRegistry, CommitteeMeeting,
-    CommitteeDecision, StatutoryReferral, AIIntelligenceFinding
+    CommitteeDecision, StatutoryReferral, AIIntelligenceFinding,
+    Approval, LandParcel, UtilityShiftingRecord
 )
 from app.schemas import (
     ExecutiveKPIsOut, PortfolioStageItem, ZoneComparisonOut,
@@ -90,47 +91,63 @@ def get_executive_kpis(
     delayed_count = sum(1 for p in projects if p.status == "DELAYED")
     high_risk_count = sum(1 for p in projects if p.priority in ["CRITICAL", "HIGH"])
 
-    # Metrics 7 to 13
-    pending_approvals = 3
-    pending_la_ha = sum(
-        d.impact_days * 0.05 for d in db.query(DepartmentDependency).filter(
-            DepartmentDependency.project_id.in_(project_ids) if project_ids else True,
-            DepartmentDependency.dependency_type.like("%Land%")
+    # Metrics 7 to 16: Scoped child queries (zero for empty cohorts, no synthetic fallbacks)
+    if not project_ids:
+        pending_approvals = 0
+        pending_la_ha = 0.0
+        pending_utility = 0
+        open_quality_defects = 0
+        pending_contractor_obligations = 0
+        open_legal_cases = 0
+        unresolved_audit_observations = 0
+        potential_financial_exposure_cr = 0.0
+        verified_financial_recovery_cr = 0.0
+        verified_prevented_expenditure_cr = 0.0
+    else:
+        pending_approvals = db.query(Approval).filter(
+            Approval.project_id.in_(project_ids),
+            Approval.status.in_(["SUBMITTED", "UNDER_REVIEW"])
+        ).count()
+
+        pending_la_sqm = db.query(func.sum(LandParcel.total_land_sqm)).filter(
+            LandParcel.project_id.in_(project_ids),
+            LandParcel.possession_status != "POSSESSION_HANDED_OVER"
+        ).scalar() or 0.0
+        pending_la_ha = round(pending_la_sqm / 10000.0, 2)
+
+        pending_utility = db.query(UtilityShiftingRecord).filter(
+            UtilityShiftingRecord.project_id.in_(project_ids),
+            UtilityShiftingRecord.work_order_status != "COMPLETED"
+        ).count()
+
+        open_quality_defects = db.query(QualityDefectRecord).filter(
+            QualityDefectRecord.project_id.in_(project_ids),
+            QualityDefectRecord.corrective_action_status != "RECTIFIED_CLOSED"
+        ).count()
+
+        pending_contractor_obligations = db.query(ContractorEvaluation).filter(
+            ContractorEvaluation.project_id.in_(project_ids),
+            ContractorEvaluation.performance_tier.in_(["UNDER_SCRUTINY", "CRITICAL_NOTICE"])
+        ).count()
+
+        open_legal_cases = db.query(LegalMatter).filter(
+            LegalMatter.project_id.in_(project_ids),
+            LegalMatter.status != "DISPOSED"
+        ).count()
+
+        unresolved_audit_observations = db.query(LegalMatter).filter(
+            LegalMatter.project_id.in_(project_ids),
+            LegalMatter.ag_audit_para_ref.isnot(None)
+        ).count()
+
+        # Metrics 14 to 16: Separate financial accountability buckets (not double-counted)
+        leakage_findings = db.query(FinancialLeakageFinding).filter(
+            FinancialLeakageFinding.project_id.in_(project_ids)
         ).all()
-    ) or 12.4
 
-    pending_utility = db.query(DepartmentDependency).filter(
-        DepartmentDependency.project_id.in_(project_ids) if project_ids else True,
-        DepartmentDependency.dependency_type.like("%Utility%")
-    ).count() or 2
-
-    open_quality_defects = db.query(QualityDefectRecord).filter(
-        QualityDefectRecord.project_id.in_(project_ids) if project_ids else True,
-        QualityDefectRecord.corrective_action_status != "RECTIFIED_CLOSED"
-    ).count()
-
-    pending_contractor_obligations = db.query(ContractorEvaluation).filter(
-        ContractorEvaluation.project_id.in_(project_ids) if project_ids else True,
-        ContractorEvaluation.performance_tier.in_(["UNDER_SCRUTINY", "CRITICAL_NOTICE"])
-    ).count()
-
-    open_legal_cases = db.query(LegalMatter).filter(
-        LegalMatter.project_id.in_(project_ids) if project_ids else True,
-        LegalMatter.status != "DISPOSED"
-    ).count()
-
-    unresolved_audit_observations = db.query(LegalMatter).filter(
-        LegalMatter.ag_audit_para_ref.isnot(None)
-    ).count()
-
-    # Metrics 14 to 16: Separate financial accountability buckets
-    leakage_findings = db.query(FinancialLeakageFinding).filter(
-        FinancialLeakageFinding.project_id.in_(project_ids) if project_ids else True
-    ).all()
-
-    potential_financial_exposure_cr = sum(f.potential_exposure_cr for f in leakage_findings) or 3.65
-    verified_financial_recovery_cr = sum(f.verified_recovery_cr for f in leakage_findings) or 1.80
-    verified_prevented_expenditure_cr = sum(f.prevented_expenditure_cr for f in leakage_findings) or 1.85
+        potential_financial_exposure_cr = round(sum(f.potential_exposure_cr for f in leakage_findings), 2)
+        verified_financial_recovery_cr = round(sum(f.verified_recovery_cr for f in leakage_findings), 2)
+        verified_prevented_expenditure_cr = round(sum(f.prevented_expenditure_cr for f in leakage_findings), 2)
 
     return ExecutiveKPIsOut(
         total_active_projects=total_active,
