@@ -64,7 +64,7 @@ def build_project_out(p: Project) -> ProjectOut:
         responsible_ee_name=p.responsible_ee_name,
         programme_id=p.programme_id,
         programme_code=p.programme.code if p.programme else None,
-        verification_status=p.verification_status or "Verified"
+        verification_status=p.verification_status or "Unverified"
     )
 
 @router.get("", response_model=List[ProjectOut])

@@ -263,8 +263,12 @@ export const Project360Page: React.FC = () => {
     try {
       setActionSubmitting(true);
       const prjId = selectedProject.id || selectedProject.project?.id || 4;
-      await api.createProjectAction(prjId, actionForm);
-      showToast('Executive Action Directive recorded and dispatched to audit register', 'success');
+      const res = await api.createProjectAction(prjId, actionForm);
+      if (res?.is_simulated) {
+        showToast('Simulated (not saved) — Demonstration mode', 'info');
+      } else {
+        showToast('Executive Action Directive recorded and dispatched to audit register', 'success');
+      }
       setShowActionModal(false);
       setActionForm({
         issue: '',
@@ -290,8 +294,12 @@ export const Project360Page: React.FC = () => {
     try {
       setQualitySubmitting(true);
       const prjId = selectedProject.id || selectedProject.project?.id || 4;
-      await api.createProjectQualityObservation(prjId, qualityForm);
-      showToast('Engineering Quality Observation logged and assigned for rectification', 'success');
+      const res = await api.createProjectQualityObservation(prjId, qualityForm);
+      if (res?.is_simulated) {
+        showToast('Simulated (not saved) — Demonstration mode', 'info');
+      } else {
+        showToast('Engineering Quality Observation logged and assigned for rectification', 'success');
+      }
       setShowQualityModal(false);
       setQualityForm({
         component_type: 'Pavement',

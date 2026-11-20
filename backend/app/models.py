@@ -263,7 +263,7 @@ class Project(Base):
     project_director_name = Column(String(150), nullable=True)
     responsible_ee_name = Column(String(150), nullable=True)
     source_url = Column(String(300), nullable=True)
-    verification_status = Column(String(50), default="Verified")
+    verification_status = Column(String(50), default="Unverified")
     
     zone_id = Column(Integer, ForeignKey("zones.id"), nullable=False)
     circle_id = Column(Integer, ForeignKey("circles.id"), nullable=False)
@@ -1011,7 +1011,7 @@ class Tender(Base):
     completion_deadline = Column(DateTime, nullable=True)
     status = Column(String(50), default="PUBLISHED")  # PUBLISHED, TECH_EVALUATION, FIN_EVALUATION, AWARDED, CANCELLED
     source_url = Column(String(300), nullable=True)
-    verification_status = Column(String(50), default="Verified")
+    verification_status = Column(String(50), default="Unverified")
 
     programme = relationship("Programme", back_populates="tenders")
     project = relationship("Project", back_populates="tenders")

@@ -18,10 +18,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const initAuth = async () => {
     const token = getAuthToken();
+    const savedPersona = (typeof window !== 'undefined' && localStorage.getItem('tn_hdos_persona')) || 'admin';
+    const defaultPwd = savedPersona === 'admin' ? 'admin123' : 'highway123';
+
     if (!token) {
-      // Default auto-login as Admin for smooth first-time evaluation
+      // Default auto-login as saved persona (or admin) for smooth evaluation
       try {
-        const res = await api.login('admin', 'admin123');
+        const res = await api.login(savedPersona, defaultPwd);
         setAuthToken(res.access_token);
         setUser(res.user_info);
       } catch (err) {
@@ -33,9 +36,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(me);
       } catch (err) {
         removeAuthToken();
-        // retry default admin login
+        // retry saved persona login
         try {
-          const res = await api.login('admin', 'admin123');
+          const res = await api.login(savedPersona, defaultPwd);
           setAuthToken(res.access_token);
           setUser(res.user_info);
         } catch {
@@ -53,18 +56,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (username: string, password = 'highway123') => {
     setLoading(true);
     const pwd = username === 'admin' ? 'admin123' : password;
-    const res = await api.login(username, pwd);
-    setAuthToken(res.access_token);
-    setUser(res.user_info);
-    setLoading(false);
+    try {
+      const res = await api.login(username, pwd);
+      setAuthToken(res.access_token);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('tn_hdos_persona', username);
+      }
+      setUser(res.user_info);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const switchPersona = async (username: string) => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('tn_hdos_persona', username);
+    }
     await login(username);
   };
 
   const logout = () => {
     removeAuthToken();
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('tn_hdos_persona');
+    }
     setUser(null);
   };
 

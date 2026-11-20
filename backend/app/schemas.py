@@ -188,7 +188,7 @@ class ProjectOut(BaseModel):
     responsible_ee_name: Optional[str] = None
     programme_id: Optional[int] = None
     programme_code: Optional[str] = None
-    verification_status: Optional[str] = "Verified"
+    verification_status: Optional[str] = "Unverified"
 
     class Config:
         from_attributes = True

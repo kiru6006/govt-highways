@@ -338,8 +338,30 @@ export function removeAuthToken() {
 // -------------------------------------------------------------
 // Demo Mode Detection (true when backend unreachable → GitHub Pages)
 // -------------------------------------------------------------
-export let isDemoMode: boolean = false;
-export function setDemoMode(val: boolean) { isDemoMode = val; }
+type DemoModeListener = (isDemo: boolean) => void;
+const demoModeListeners: Set<DemoModeListener> = new Set();
+
+export let isDemoMode: boolean = typeof window !== 'undefined' && localStorage.getItem('tn_hdos_mode') === 'demo';
+
+export function subscribeDemoMode(listener: DemoModeListener): () => void {
+  demoModeListeners.add(listener);
+  listener(isDemoMode);
+  return () => {
+    demoModeListeners.delete(listener);
+  };
+}
+
+export function setDemoMode(val: boolean) {
+  isDemoMode = val;
+  if (typeof window !== 'undefined') {
+    if (val) {
+      localStorage.setItem('tn_hdos_mode', 'demo');
+    } else {
+      localStorage.setItem('tn_hdos_mode', 'api');
+    }
+  }
+  demoModeListeners.forEach(fn => fn(isDemoMode));
+}
 
 // -------------------------------------------------------------
 // Fallback Data Store (for Static Deployments on GitHub Pages)
@@ -2363,15 +2385,39 @@ export const api = {
         body: JSON.stringify({ username, password }),
       });
       if (res.ok) {
+        setDemoMode(false);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('tn_hdos_persona', username);
+        }
         return await res.json();
       }
-    } catch {
-      // static fallback on GitHub Pages
+      if (res.status === 401 || res.status === 403) {
+        let errMessage = 'Invalid username or password.';
+        try {
+          const errData = await res.json();
+          if (errData.detail) errMessage = typeof errData.detail === 'string' ? errData.detail : JSON.stringify(errData.detail);
+        } catch {}
+        throw new Error(errMessage);
+      }
+      if (res.status >= 500) {
+        throw new Error(`Server error (${res.status}): Please check backend service.`);
+      }
+    } catch (networkOrAuthErr: any) {
+      if (networkOrAuthErr?.message && (networkOrAuthErr.message.includes('Invalid') || networkOrAuthErr.message.includes('Server error') || networkOrAuthErr.message.includes('credential'))) {
+        throw networkOrAuthErr;
+      }
+      console.warn('Backend unreachable — falling back to demonstration mode');
     }
 
-    // Backend unreachable — activate demo mode
+    // Backend genuinely unreachable — activate demo mode
     setDemoMode(true);
-    const user = fallbackUsers[username] || fallbackUsers.admin;
+    const user = fallbackUsers[username];
+    if (!user) {
+      throw new Error(`User '${username}' not found in demonstration personas.`);
+    }
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('tn_hdos_persona', username);
+    }
     activeUser = user;
     return {
       access_token: `mock_token_${user.username}`,
@@ -2381,11 +2427,16 @@ export const api = {
   },
 
   getCurrentUser: async () => {
-    try {
-      return await request<UserInfo>('/auth/me');
-    } catch {
+    if (isDemoMode) {
+      if (typeof window !== 'undefined') {
+        const savedPersona = localStorage.getItem('tn_hdos_persona');
+        if (savedPersona && fallbackUsers[savedPersona]) {
+          activeUser = fallbackUsers[savedPersona];
+        }
+      }
       return activeUser;
     }
+    return await request<UserInfo>('/auth/me');
   },
 
   // -----------------------------------------------------------
@@ -2426,7 +2477,7 @@ export const api = {
           verified_financial_recovery_cr: 0.60,
           verified_prevented_expenditure_cr: 0.85,
           reporting_period: filters?.financial_year || 'FY 2025-26',
-          data_freshness: 'Live Operational Telemetry',
+          data_freshness: 'Demonstration Sample Baseline (March 2026)',
           cohort_sample_size: 1,
           is_demo: true
         };
@@ -2450,7 +2501,7 @@ export const api = {
         verified_financial_recovery_cr: 1.80,
         verified_prevented_expenditure_cr: 1.85,
         reporting_period: filters?.financial_year || 'FY 2025-26',
-        data_freshness: 'Live Operational Telemetry',
+        data_freshness: 'Demonstration Sample Baseline (March 2026)',
         cohort_sample_size: fallbackProjects.length,
         is_demo: true
       };
@@ -2695,31 +2746,27 @@ export const api = {
   },
 
   createProjectAction: async (projectId: number, payload: any) => {
-    try {
-      return await request<{ message: string; action: any }>(`/projects/${projectId}/actions`, {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
-    } catch {
+    if (isDemoMode) {
       return {
-        message: 'Action assigned successfully',
+        message: 'Simulated (not saved) — Demonstration mode',
+        is_simulated: true,
         action: {
           action_id: `ACT-${projectId}-${Date.now().toString().slice(-4)}`,
           ...payload
         }
       };
     }
+    return await request<{ message: string; action: any; is_simulated?: boolean }>(`/projects/${projectId}/actions`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
   },
 
   createProjectQualityObservation: async (projectId: number, payload: any) => {
-    try {
-      return await request<{ message: string; record: any }>(`/projects/${projectId}/quality-observations`, {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
-    } catch {
+    if (isDemoMode) {
       return {
-        message: 'Quality observation recorded successfully',
+        message: 'Simulated (not saved) — Demonstration mode',
+        is_simulated: true,
         record: {
           defect_reference: `QC-${projectId}-${Date.now().toString().slice(-4)}`,
           component_type: payload.defect_type,
@@ -2729,6 +2776,10 @@ export const api = {
         }
       };
     }
+    return await request<{ message: string; record: any; is_simulated?: boolean }>(`/projects/${projectId}/quality-observations`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
   },
 
   // Dependencies

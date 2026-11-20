@@ -1,17 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { isDemoMode } from '../services/api';
+import { isDemoMode, subscribeDemoMode } from '../services/api';
 
 /**
  * DemoBanner — sticky top bar shown when backend is unreachable.
  * Tells ministers / officials this is a demonstration with pre-loaded sample data.
  */
 export const DemoBanner: React.FC = () => {
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(isDemoMode);
 
   useEffect(() => {
-    // Poll isDemoMode after initial auth completes (slight delay for login to run)
-    const timer = setTimeout(() => setVisible(isDemoMode), 800);
-    return () => clearTimeout(timer);
+    const unsubscribe = subscribeDemoMode((isDemo) => {
+      setVisible(isDemo);
+    });
+    return unsubscribe;
   }, []);
 
   if (!visible) return null;
