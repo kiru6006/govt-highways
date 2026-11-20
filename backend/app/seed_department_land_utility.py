@@ -27,9 +27,9 @@ from app.models import (
 )
 
 
-def upgrade_sqlite_columns():
+def upgrade_sqlite_columns(target_engine=None):
     """Ensure missing columns in existing SQLite tables are added without data loss."""
-    conn = engine.raw_connection()
+    conn = (target_engine or engine).raw_connection()
     cursor = conn.cursor()
 
     # Table: departments
@@ -125,10 +125,16 @@ def upgrade_sqlite_columns():
     conn.close()
 
 
-def seed_department_land_utility_data():
-    upgrade_sqlite_columns()
-    Base.metadata.create_all(bind=engine)
-    db: Session = SessionLocal()
+def seed_department_land_utility_data(db_session: Session = None, target_engine=None):
+    if db_session is None:
+        upgrade_sqlite_columns(target_engine=target_engine)
+        Base.metadata.create_all(bind=target_engine or engine)
+        db: Session = SessionLocal()
+        should_close = True
+    else:
+        upgrade_sqlite_columns(target_engine=target_engine or db_session.get_bind())
+        db = db_session
+        should_close = False
 
     try:
         # -------------------------------------------------------------
@@ -736,9 +742,9 @@ def seed_department_land_utility_data():
             db.commit()
 
         # -------------------------------------------------------------
-        # 7. SEED 30 APPROVAL RECORDS
+        # 7. SEED APPROVAL RECORDS
         # -------------------------------------------------------------
-        if db.query(Approval).count() < 30:
+        if not db.query(Approval).filter(Approval.reference_number == "APP-SH15-001").first():
             # Scenario Overdue Approvals (Section 12)
             app_scen_1 = Approval(
                 project_id=4,
@@ -821,7 +827,7 @@ def seed_department_land_utility_data():
                     overdue_days=14 if is_overdue else 0,
                     sla_status="OVERDUE" if is_overdue else "ON_TRACK",
                     review_remarks=f"Statutory scrutiny under process with {tgt_dept.name}.",
-                    document_ref=f"DOC-APP-{a_idx:03d}.pdf",
+                    document_ref=None if a_idx in (4, 8) else f"DOC-APP-{a_idx:03d}.pdf",
                     status=app_stat,
                     approval_date=datetime.datetime(2025, 11, 1) + datetime.timedelta(days=a_idx * 3),
                     data_mode="mock",
@@ -1043,7 +1049,8 @@ def seed_department_land_utility_data():
         print(f"Error seeding Department & Land Utility data: {e}")
         raise e
     finally:
-        db.close()
+        if should_close:
+            db.close()
 
 
 if __name__ == "__main__":

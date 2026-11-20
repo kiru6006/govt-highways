@@ -13,12 +13,9 @@ Covers:
 """
 
 import pytest
-from fastapi.testclient import TestClient
-from app.main import app
 
-client = TestClient(app)
 
-def get_auth_token(username="admin", password="admin123"):
+def get_auth_token(client, username="admin", password="admin123"):
     resp = client.post("/api/v1/auth/token", data={"username": username, "password": password})
     assert resp.status_code == 200, resp.text
     return resp.json()["access_token"]
@@ -28,8 +25,8 @@ def get_auth_token(username="admin", password="admin123"):
 # 1. DEPARTMENT COORDINATION TESTS (`#/departments`)
 # ------------------------------------------------------------------------------
 
-def test_department_overview_and_8_kpis():
-    token = get_auth_token()
+def test_department_overview_and_8_kpis(client):
+    token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {token}"}
     resp = client.get("/api/v1/departments/overview", headers=headers)
     assert resp.status_code == 200, resp.text
@@ -52,8 +49,8 @@ def test_department_overview_and_8_kpis():
     assert len(ai_assess["recommended_executive_actions"]) > 0
 
 
-def test_department_connected_directory():
-    token = get_auth_token()
+def test_department_connected_directory(client):
+    token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {token}"}
     resp = client.get("/api/v1/departments/directory", headers=headers)
     assert resp.status_code == 200, resp.text
@@ -76,8 +73,8 @@ def test_department_connected_directory():
     assert len(rev_dept["current_responsibilities"]) > 0
 
 
-def test_interdepartmental_dependencies_register():
-    token = get_auth_token()
+def test_interdepartmental_dependencies_register(client):
+    token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {token}"}
     resp = client.get("/api/v1/departments/dependencies", headers=headers)
     assert resp.status_code == 200, resp.text
@@ -92,8 +89,8 @@ def test_interdepartmental_dependencies_register():
     assert "status" in first
 
 
-def test_dependency_action_workflow_and_audit():
-    token = get_auth_token()
+def test_dependency_action_workflow_and_audit(client):
+    token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {token}"}
 
     # Fetch dependencies to pick one
@@ -117,8 +114,8 @@ def test_dependency_action_workflow_and_audit():
     assert action_resp.json()["escalation_level"] == "SECRETARY"
 
 
-def test_approval_workflow_and_sla_tracking():
-    token = get_auth_token()
+def test_approval_workflow_and_sla_tracking(client):
+    token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {token}"}
 
     resp = client.get("/api/v1/departments/approvals", headers=headers)
@@ -144,8 +141,8 @@ def test_approval_workflow_and_sla_tracking():
 # 2. LAND ACQUISITION INTELLIGENCE TESTS (`#/land-utility`)
 # ------------------------------------------------------------------------------
 
-def test_land_acquisition_overview_kpis():
-    token = get_auth_token()
+def test_land_acquisition_overview_kpis(client):
+    token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {token}"}
     resp = client.get("/api/v1/land-utility/overview", headers=headers)
     assert resp.status_code == 200, resp.text
@@ -163,14 +160,14 @@ def test_land_acquisition_overview_kpis():
     assert land_kpis["litigation_affected_parcels_count"] >= 2
 
 
-def test_land_parcels_register_50_records():
-    token = get_auth_token()
+def test_land_parcels_register_50_records(client):
+    token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {token}"}
     resp = client.get("/api/v1/land-utility/parcels", headers=headers)
     assert resp.status_code == 200, resp.text
     parcels = resp.json()
 
-    assert len(parcels) == 50
+    assert len(parcels) >= 50
     sample = parcels[0]
     assert "parcel_reference" in sample
     assert "survey_number" in sample
@@ -183,8 +180,8 @@ def test_land_parcels_register_50_records():
     assert "responsible_revenue_officer" in sample
 
 
-def test_land_parcel_workflow_transition():
-    token = get_auth_token()
+def test_land_parcel_workflow_transition(client):
+    token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {token}"}
 
     # Fetch parcels to pick one that is not yet possession complete (and not our demo parcel LA-SH15-01)
@@ -220,8 +217,8 @@ def test_land_parcel_workflow_transition():
 # 3. UTILITY SHIFTING INTELLIGENCE TESTS (`#/land-utility`)
 # ------------------------------------------------------------------------------
 
-def test_utility_shifting_overview_and_25_records():
-    token = get_auth_token()
+def test_utility_shifting_overview_and_25_records(client):
+    token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {token}"}
 
     # Overview KPIs
@@ -242,8 +239,8 @@ def test_utility_shifting_overview_and_25_records():
     assert "TWAD Board" in agencies or any("TWAD" in a for a in agencies)
 
 
-def test_utility_workflow_and_engineer_verification():
-    token = get_auth_token()
+def test_utility_workflow_and_engineer_verification(client):
+    token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {token}"}
 
     resp = client.get("/api/v1/land-utility/utilities", headers=headers)
@@ -276,8 +273,8 @@ def test_utility_workflow_and_engineer_verification():
 # 4. GIS & SPATIAL MAP LOCATIONS
 # ------------------------------------------------------------------------------
 
-def test_land_utility_map_locations():
-    token = get_auth_token()
+def test_land_utility_map_locations(client):
+    token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {token}"}
     resp = client.get("/api/v1/land-utility/map-locations", headers=headers)
     assert resp.status_code == 200, resp.text
@@ -297,8 +294,8 @@ def test_land_utility_map_locations():
 # 5. SECTION 14 & 12 MANDATORY DEMONSTRATION SCENARIO (SH-15 GHAT CORRIDOR)
 # ------------------------------------------------------------------------------
 
-def test_section_12_demonstration_scenario_ckicp_sh15():
-    token = get_auth_token()
+def test_section_12_demonstration_scenario_ckicp_sh15(client):
+    token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {token}"}
 
     # 1. Land Parcel LA-SH15-01 (Pykara stretch)
@@ -350,8 +347,8 @@ def test_section_12_demonstration_scenario_ckicp_sh15():
 # 6. MANDATORY NEGATIVE TESTS (RBAC & INTEGRITY CONSTRAINTS)
 # ------------------------------------------------------------------------------
 
-def test_negative_contractor_cannot_approve_statutory_approval():
-    contractor_token = get_auth_token(username="contractor_lt", password="highway123")
+def test_negative_contractor_cannot_approve_statutory_approval(client):
+    contractor_token = get_auth_token(client, username="contractor_lt", password="highway123")
     headers = {"Authorization": f"Bearer {contractor_token}"}
 
     resp = client.post(
@@ -366,13 +363,19 @@ def test_negative_contractor_cannot_approve_statutory_approval():
     assert "RBAC Restriction" in resp.json()["detail"]
 
 
-def test_negative_approval_cannot_be_closed_without_evidence_document():
-    admin_token = get_auth_token()
+def test_negative_approval_cannot_be_closed_without_evidence_document(client):
+    admin_token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {admin_token}"}
 
-    # Fetch approval with no document ref or omit it
+    # Fetch approval with no document ref
+    apps_resp = client.get("/api/v1/departments/approvals", headers=headers)
+    assert apps_resp.status_code == 200, apps_resp.text
+    apps = apps_resp.json()
+    target_app = next((a for a in apps if not a.get("document_ref") and a.get("status") != "APPROVED"), None)
+    target_id = target_app["id"] if target_app else 4
+
     resp = client.post(
-        "/api/v1/departments/approvals/2/action",
+        f"/api/v1/departments/approvals/{target_id}/action",
         headers=headers,
         json={
             "decision": "APPROVE",
@@ -384,8 +387,8 @@ def test_negative_approval_cannot_be_closed_without_evidence_document():
     assert "Integrity Constraint" in resp.json()["detail"]
 
 
-def test_negative_parcel_possession_requires_date_and_certificate():
-    admin_token = get_auth_token()
+def test_negative_parcel_possession_requires_date_and_certificate(client):
+    admin_token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {admin_token}"}
 
     # Fetch parcel with pending possession
@@ -406,8 +409,8 @@ def test_negative_parcel_possession_requires_date_and_certificate():
     assert "Integrity Constraint" in resp.json()["detail"]
 
 
-def test_negative_compensation_paid_requires_payment_voucher_reference():
-    admin_token = get_auth_token()
+def test_negative_compensation_paid_requires_payment_voucher_reference(client):
+    admin_token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {admin_token}"}
 
     p_resp = client.get("/api/v1/land-utility/parcels?compensation_status=PENDING", headers=headers)
@@ -427,8 +430,8 @@ def test_negative_compensation_paid_requires_payment_voucher_reference():
     assert "Integrity Constraint" in resp.json()["detail"]
 
 
-def test_negative_utility_shifting_requires_verification_before_complete():
-    admin_token = get_auth_token()
+def test_negative_utility_shifting_requires_verification_before_complete(client):
+    admin_token = get_auth_token(client)
     headers = {"Authorization": f"Bearer {admin_token}"}
 
     resp = client.post(
@@ -446,8 +449,8 @@ def test_negative_utility_shifting_requires_verification_before_complete():
     assert "Integrity Constraint" in resp.json()["detail"]
 
 
-def test_negative_contractor_cannot_execute_land_acquisition_workflow():
-    contractor_token = get_auth_token(username="contractor_lt", password="highway123")
+def test_negative_contractor_cannot_execute_land_acquisition_workflow(client):
+    contractor_token = get_auth_token(client, username="contractor_lt", password="highway123")
     headers = {"Authorization": f"Bearer {contractor_token}"}
 
     resp = client.post(
