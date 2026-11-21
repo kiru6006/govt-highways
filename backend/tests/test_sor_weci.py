@@ -470,4 +470,58 @@ def test_23_sor_ingestion_workbench(client):
     assert patch_res.json()["is_verified"] is True
 
 
+def test_24_atomic_estimate_prevalidation_rejection(client):
+    """Test 24: Prevalidation rejects unknown item lines atomically without leaving orphan estimate."""
+    bad_payload = {
+        "estimate_code": "EST-FAIL-ATOMIC-01",
+        "project_id": 1,
+        "title": "Invalid Line Test Estimate",
+        "division_name": "Chennai City Roads",
+        "circle_name": "Chennai",
+        "road_category": "SH",
+        "lines": [
+            {
+                "sor_item_id": "ITEM-W-101",
+                "structural_component_type": "EARTHWORK",
+                "quantity": 100.0
+            },
+            {
+                "sor_item_id": "ITEM-NON-EXISTENT-9999",
+                "structural_component_type": "PAVEMENT",
+                "quantity": 50.0
+            }
+        ]
+    }
+    res = client.post("/api/v1/sor-weci/estimates", json=bad_payload)
+    assert res.status_code == 400
+    assert "not found in Schedule of Rates" in res.json()["detail"]
+
+    # Verify no orphan estimate was created
+    all_est = client.get("/api/v1/sor-weci/estimates").json()
+    codes = [e["estimate_code"] for e in all_est]
+    assert "EST-FAIL-ATOMIC-01" not in codes
+
+
+def test_25_bill_validation_project_scoping_and_unknown_rate_rejection(client):
+    """Test 25: Unknown rates are flagged unverified, and QC failures scope to project."""
+    bill_payload = {
+        "bill_id": "BILL-TEST-UNKNOWN-RATE",
+        "project_id": 999,  # Project without QC failures
+        "bill_number": "RA-BILL-UNKNOWN-01",
+        "contractor_name": "Sample Test Contractor",
+        "total_basic_billed": 50000.0,
+        "gst_claimed": 9000.0,
+        "billed_items": [
+            {"item_code": "NON-EXISTENT-CODE-X", "quantity": 10.0, "rate": 5000.0}
+        ]
+    }
+    res = client.post("/api/v1/sor-weci/reconciliation/bills/BILL-TEST-UNKNOWN-RATE/validate", json=bill_payload)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["is_valid"] is False
+    assert len(data["rate_spikes"]) >= 1
+    assert "Unverified / Unknown item code" in data["rate_spikes"][0]["threshold_rule"]
+
+
+
 

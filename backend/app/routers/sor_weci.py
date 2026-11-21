@@ -158,6 +158,27 @@ def create_estimate(payload: SoREstimateCreate, db: Session = Depends(get_db)):
         "bridge_cost_share_pct": payload.bridge_cost_share_pct or 0.0
     }
 
+    # 1. Prevalidate ALL lines atomically before creating estimate header (F08)
+    if not payload.lines:
+        raise HTTPException(status_code=400, detail="Estimate must contain at least one line item.")
+
+    validated_lines = []
+    for idx, ln in enumerate(payload.lines):
+        sor_item = db.query(SoRItem).filter(SoRItem.id == ln.sor_item_id).first()
+        if not sor_item:
+            sor_item = db.query(SoRItem).filter(SoRItem.unique_code == ln.sor_item_id).first()
+        if not sor_item:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Validation failed on line {idx + 1}: Item '{ln.sor_item_id}' not found in Schedule of Rates catalogue."
+            )
+        if ln.quantity <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Validation failed on line {idx + 1}: Quantity must be greater than zero (received {ln.quantity})."
+            )
+        validated_lines.append((sor_item, ln))
+
     new_est = SoREstimate(
         id=est_id,
         estimate_code=payload.estimate_code,
@@ -185,13 +206,7 @@ def create_estimate(payload: SoREstimateCreate, db: Session = Depends(get_db)):
     calculated_lines = []
     line_dicts_for_totals = []
 
-    for idx, ln in enumerate(payload.lines or []):
-        sor_item = db.query(SoRItem).filter(SoRItem.id == ln.sor_item_id).first()
-        if not sor_item:
-            sor_item = db.query(SoRItem).filter(SoRItem.unique_code == ln.sor_item_id).first()
-        if not sor_item:
-            continue
-
+    for idx, (sor_item, ln) in enumerate(validated_lines):
         calc_result = SoRCalculationService.calculate_estimate_line(
             item=sor_item,
             quantity=ln.quantity,
@@ -526,25 +541,51 @@ def validate_contractor_bill(bill_id: str, payload: BillValidationRequest, db: S
     audit_notes = []
 
     seen_items = set()
+    prj_id = payload.project_id
 
     for it in payload.billed_items:
         code = it.get("item_code", "")
         qty = float(it.get("quantity", 0.0))
         rate = float(it.get("rate", 0.0))
+        boq_item_no = it.get("boq_item_no", "")
+        item_key = f"{code}_{boq_item_no}" if boq_item_no else code
 
-        if code in seen_items:
+        if item_key in seen_items:
             duplicate_claims.append({
                 "item_code": code,
                 "reason": "Duplicate line item billed within same invoice voucher.",
                 "severity": "CRITICAL"
             })
-        seen_items.add(code)
+        seen_items.add(item_key)
 
-        # Look up canonical or BOQ item
+        # Cross-voucher duplicate check against settled records
+        if payload.bill_number:
+            prior_entry = db.query(SoRReconciliationEntry).filter(
+                SoRReconciliationEntry.bill_voucher_no == payload.bill_number,
+                SoRReconciliationEntry.item_code == code
+            ).first()
+            if prior_entry and prior_entry.billed_qty > 0 and prior_entry.id != payload.bill_id:
+                duplicate_claims.append({
+                    "item_code": code,
+                    "reason": f"Item '{code}' already billed and settled under voucher '{payload.bill_number}'.",
+                    "severity": "CRITICAL"
+                })
+
+        # Look up canonical or BOQ item (no self-validation for unknown codes - F07/F08)
         sor_it = db.query(SoRItem).filter(SoRItem.unique_code == code).first()
-        canonical_rate = sor_it.basic_rate if sor_it else rate
+        if not sor_it:
+            rate_spikes.append({
+                "item_code": code,
+                "billed_rate": rate,
+                "canonical_sor_rate": 0.0,
+                "excess_pct": 100.0,
+                "threshold_rule": f"Unverified / Unknown item code '{code}' not present in SoR master catalogue."
+            })
+            canonical_rate = 0.0
+        else:
+            canonical_rate = sor_it.basic_rate
 
-        if rate > canonical_rate * 1.05:  # more than 5% tender excess without CE/COT approval
+        if sor_it and rate > canonical_rate * 1.05:  # more than 5% tender excess without CE/COT approval
             rate_spikes.append({
                 "item_code": code,
                 "billed_rate": rate,
@@ -553,22 +594,37 @@ def validate_contractor_bill(bill_id: str, payload: BillValidationRequest, db: S
                 "threshold_rule": "G.O.(Ms) No. 29 tender excess cap exceeded (>5%)"
             })
 
-        # Check MB record
-        recon = db.query(SoRReconciliationEntry).filter(SoRReconciliationEntry.item_code == code).first()
-        if recon and qty > (recon.measured_qty * 1.02):  # billed > measured MB
-            quantity_spikes.append({
-                "item_code": code,
-                "billed_qty": qty,
-                "mb_measured_qty": recon.measured_qty,
-                "excess_qty": round(qty - recon.measured_qty, 2),
-                "violation": "Billed quantity exceeds Measurement Book (MB) recorded field measurement."
-            })
+        # Check MB record scoped to project context
+        recon_q = db.query(SoRReconciliationEntry).filter(SoRReconciliationEntry.item_code == code)
+        if prj_id:
+            recon_q = recon_q.filter(SoRReconciliationEntry.project_id == prj_id)
+        recon = recon_q.first()
 
-    # QC checks
-    qc_fails = db.query(SoRQCTestLink).filter(SoRQCTestLink.compliance_status == "NON_CONFORMANCE_OPEN").all()
+        if recon:
+            if qty > (recon.measured_qty * 1.02):  # billed > measured MB
+                quantity_spikes.append({
+                    "item_code": code,
+                    "billed_qty": qty,
+                    "mb_measured_qty": recon.measured_qty,
+                    "excess_qty": round(qty - recon.measured_qty, 2),
+                    "violation": "Billed quantity exceeds Measurement Book (MB) recorded field measurement."
+                })
+        else:
+            if prj_id:
+                audit_notes.append(f"Notice: Item '{code}' has no prior MB baseline recorded for Project #{prj_id}; requires measurement verification.")
+
+    # Contextual QC checks scoped to project and billed items (F08)
+    billed_codes = [it.get("item_code") for it in payload.billed_items if it.get("item_code")]
+    qc_q = db.query(SoRQCTestLink).filter(SoRQCTestLink.compliance_status == "NON_CONFORMANCE_OPEN")
+    if prj_id:
+        qc_q = qc_q.filter(SoRQCTestLink.project_id == prj_id)
+    if billed_codes:
+        qc_q = qc_q.filter(SoRQCTestLink.item_code.in_(billed_codes))
+    qc_fails = qc_q.all()
+
     qc_status = "NON_CONFORMANCE_PENDING" if qc_fails else "ALL_CLEAR"
     if qc_fails:
-        audit_notes.append(f"{len(qc_fails)} open Non-Conformance Reports (NCR) in engineering quality tests.")
+        audit_notes.append(f"{len(qc_fails)} open Non-Conformance Reports (NCR) in engineering quality tests for this project/item cohort.")
 
     is_valid = len(quantity_spikes) == 0 and len(rate_spikes) == 0 and len(duplicate_claims) == 0 and qc_status == "ALL_CLEAR"
     status_str = "PASSED" if is_valid else ("BLOCKED" if duplicate_claims or quantity_spikes else "WARNING")

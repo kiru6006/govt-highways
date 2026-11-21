@@ -6497,7 +6497,11 @@ export const rateCalculatorAPI = {
     try {
       return await request<any>(`/sor/items/${encodeURIComponent(itemCode)}`);
     } catch {
-      return fallbackCalculatorItems.find(it => it.item_code === itemCode) || fallbackCalculatorItems[0];
+      const item = fallbackCalculatorItems.find(it => it.item_code === itemCode);
+      if (!item) {
+        throw new Error(`Item code '${itemCode}' not found in Schedule of Rates catalogue.`);
+      }
+      return item;
     }
   },
 
@@ -6517,9 +6521,47 @@ export const rateCalculatorAPI = {
         body: JSON.stringify(payload)
       });
     } catch {
-      // Deterministic offline fallback calculation
-      const item = fallbackCalculatorItems.find(it => it.item_code === payload.item_code) || fallbackCalculatorItems[0];
-      const rate = item?.basic_rate || 500.0;
+      // Deterministic offline fallback calculation (Strict parity with sor_calculation_service.py - F07)
+      const item = fallbackCalculatorItems.find(it => it.item_code === payload.item_code);
+      const isQtyOrConveyance = payload.calculation_mode === 'QUANTITY' || payload.calculation_mode === 'CONVEYANCE';
+
+      // 1. Missing / unknown rate handling: REFUSE unknown items (no ₹500 / fallback[0] substitution)
+      if (!item && !isQtyOrConveyance) {
+        return {
+          calculation_id: `OFFLINE-CALC-${Date.now()}`,
+          sor_version: "SOR-2026-27-V1",
+          item_code: payload.item_code,
+          item_description: "Unknown / Unverified Item",
+          official_unit: "UNIT",
+          source_rate: 0.0,
+          input_quantity: payload.quantity || 0.0,
+          unit_conversions: {},
+          base_formula: "UNAVAILABLE",
+          base_amount: 0.0,
+          applied_rules: [],
+          excluded_rules: [],
+          total_adjustments: 0.0,
+          tax_treatment: {
+            tax_percentage: 0.0,
+            tax_amount: 0.0,
+            is_separate: true,
+            note: "Tax: Unavailable for unverified item."
+          },
+          final_amount: 0.0,
+          source_reference: {
+            annexure: "Annexure-I",
+            printed_page: 312,
+            document_version: "SOR-2026-27-V1",
+            effective_date: "2026-11-13"
+          },
+          validation_status: "REQUIRES_VERIFICATION",
+          warnings: [`Item rate for code '${payload.item_code}' requires verification or is not found in master catalogue.`],
+          assumptions: ["Provisional offline calculation: unknown item rate rejected."],
+          timestamp: new Date().toISOString()
+        };
+      }
+
+      const rate = item?.basic_rate || 0.0;
       let qty = payload.quantity;
       if (payload.calculation_mode === 'QUANTITY') {
         if (payload.length_m && payload.width_m && payload.thickness_mm) {
@@ -6533,19 +6575,22 @@ export const rateCalculatorAPI = {
         qty = workers * days;
       }
 
-      const baseAmount = qty * rate;
+      const baseAmount = Math.round((qty * rate) * 100) / 100;
       let adjustments = 0;
       const appliedRules: any[] = [];
       const excludedRules: any[] = [];
       const warnings: string[] = [];
 
+      // 2. Night Work Allowance (+25% on Labour Component only - F07 parity)
       if (payload.is_night_work) {
         if (payload.tender_night_clause) {
-          const nightAmt = baseAmount * 0.25;
+          const isPureLabour = item?.category?.toLowerCase() === 'labour' || payload.calculation_mode === 'LABOUR';
+          const labourPortion = isPureLabour ? baseAmount : (baseAmount * 0.30);
+          const nightAmt = Math.round((labourPortion * 0.25) * 100) / 100;
           adjustments += nightAmt;
           appliedRules.push({
             rule_code: "BR-NIGHT-25",
-            name: "Night Work Allowance (+25%)",
+            name: "Night Work Allowance (+25% on Labour Component)",
             percentage: 25.0,
             amount: nightAmt,
             tender_clause: payload.tender_night_clause
@@ -6560,6 +6605,7 @@ export const rateCalculatorAPI = {
         }
       }
 
+      // 3. Bridge 3% Allowance Guardrail
       if (payload.structural_type === 'DRAIN') {
         excludedRules.push({
           rule_code: "BR-BRIDGE-03",
@@ -6567,7 +6613,7 @@ export const rateCalculatorAPI = {
           reason: "General Note 10 strictly excludes drains."
         });
       } else if (payload.structural_type === 'STRUCTURAL_BRIDGE' && (payload.is_bridge_work || (payload.bridge_cost_share_pct || 0) >= 50)) {
-        const brAmt = baseAmount * 0.03;
+        const brAmt = Math.round((baseAmount * 0.03) * 100) / 100;
         adjustments += brAmt;
         appliedRules.push({
           rule_code: "BR-BRIDGE-03",
@@ -6577,9 +6623,9 @@ export const rateCalculatorAPI = {
         });
       }
 
-      const subtotal = baseAmount + adjustments;
-      const taxAmount = payload.apply_tax ? subtotal * 0.18 : 0;
-      const finalAmount = subtotal + taxAmount;
+      const subtotal = Math.round((baseAmount + adjustments) * 100) / 100;
+      const taxAmount = payload.apply_tax ? Math.round((subtotal * 0.18) * 100) / 100 : 0;
+      const finalAmount = Math.round((subtotal + taxAmount) * 100) / 100;
 
       return {
         calculation_id: `CALC-MOCK-${Date.now()}`,
