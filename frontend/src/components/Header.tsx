@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   Search, Bell, HelpCircle, Palette, ChevronDown, Check, 
-  MessageSquare, Calendar, Menu, X, ExternalLink
+  MessageSquare, Calendar, Menu, X, ExternalLink, MoreVertical
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme, THEME_CONFIGS, ThemeMode } from '../context/ThemeContext';
@@ -27,6 +27,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [personaMenuOpen, setPersonaMenuOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<UniversalSearchResultItem[]>([]);
@@ -37,6 +38,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   const personaRef = useRef<HTMLDivElement>(null);
   const themeRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
 
   const personas = [
     { username: 'cm', label: "Hon'ble Chief Minister (Thiru C. Joseph Vijay)", role: 'Chief Minister of Tamil Nadu' },
@@ -58,6 +60,9 @@ export const Header: React.FC<HeaderProps> = ({
       }
       if (themeRef.current && !themeRef.current.contains(e.target as Node)) {
         setThemeMenuOpen(false);
+      }
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -128,34 +133,34 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex items-center justify-between h-14 sm:h-16 px-3 sm:px-5 border-b border-slate-200 bg-white text-slate-800 transition-colors">
+      <header className="sticky top-0 z-30 flex items-center justify-between h-14 sm:h-16 px-3 sm:px-5 border-b border-slate-200 bg-white text-slate-800 transition-colors w-full min-w-0">
         
         {/* Left: Hamburger + Module Name + Desktop Search */}
-        <div className="flex items-center gap-3 sm:gap-4 flex-1 max-w-xl">
+        <div className="flex items-center gap-2 sm:gap-4 flex-1 min-w-0 max-w-xl">
           {/* Hamburger Sidebar Toggle */}
           {onToggleSidebar && (
             <button
               type="button"
               onClick={onToggleSidebar}
               aria-label="Toggle Navigation Sidebar"
-              className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+              className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
           )}
 
           {/* Module Title / Breadcrumb */}
-          <div className="flex flex-col">
+          <div className="flex flex-col min-w-0 shrink">
             <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 hidden sm:block">
               TN-HDOS
             </span>
-            <span className="text-xs sm:text-sm font-bold text-slate-900 truncate max-w-[160px] sm:max-w-xs">
+            <span className="text-xs sm:text-sm font-bold text-slate-900 truncate max-w-[120px] sm:max-w-xs block">
               {currentModuleName}
             </span>
           </div>
 
           {/* Desktop Search Bar */}
-          <form onSubmit={handleSearchSubmit} className="hidden md:flex items-center flex-1 relative ml-2">
+          <form onSubmit={handleSearchSubmit} className="hidden md:flex items-center flex-1 relative ml-2 min-w-0">
             <label htmlFor="top-global-search" className="sr-only">Search projects, packages, contractors, or messages</label>
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
             <input
@@ -212,8 +217,8 @@ export const Header: React.FC<HeaderProps> = ({
           </form>
         </div>
 
-        {/* Right: Compact Icon-Only Action Row */}
-        <div className="flex items-center gap-1 sm:gap-1.5">
+        {/* Right: Compact Action Row with Graceful Narrow Collapse (F14) */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 min-w-0">
 
           {/* 1. Mobile Search Trigger */}
           <div className="relative group md:hidden">
@@ -221,7 +226,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
               aria-label="Open Search"
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-[#FACC15] transition-colors"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-[#FACC15] transition-colors"
             >
               <Search className="w-4 h-4" />
             </button>
@@ -236,7 +241,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={() => navigate('/notifications')}
               aria-label={`Notifications (${unreadNotifications} unread)`}
-              className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors relative focus:outline-none focus:ring-2 focus:ring-[#FACC15] ${
+              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center transition-colors relative focus:outline-none focus:ring-2 focus:ring-[#FACC15] ${
                 isNotificationsActive
                   ? 'bg-amber-100 text-slate-900'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -254,13 +259,13 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </div>
 
-          {/* 3. Calendar Button */}
-          <div className="relative group">
+          {/* 3. Calendar Button (Hidden on < sm) */}
+          <div className="relative group hidden sm:block">
             <button
               type="button"
               onClick={() => navigate('/calendar')}
               aria-label="Unified Highways Calendar"
-              className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors relative focus:outline-none focus:ring-2 focus:ring-[#FACC15] ${
+              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center transition-colors relative focus:outline-none focus:ring-2 focus:ring-[#FACC15] ${
                 isCalendarActive
                   ? 'bg-amber-100 text-slate-900'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -279,7 +284,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={() => navigate('/messages')}
               aria-label={`Official Discussions and Messages (${displayBadge} unread)`}
-              className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors relative focus:outline-none focus:ring-2 focus:ring-[#FACC15] ${
+              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center transition-colors relative focus:outline-none focus:ring-2 focus:ring-[#FACC15] ${
                 isMessagesActive
                   ? 'bg-amber-100 text-slate-900'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -297,8 +302,8 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </div>
 
-          {/* 5. Help Button */}
-          <div className="relative group">
+          {/* 5. Help Button (Hidden on < lg) */}
+          <div className="relative group hidden lg:block">
             <button
               type="button"
               onClick={() => setHelpModalOpen(true)}
@@ -312,8 +317,8 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </div>
 
-          {/* 6. Theme Switcher */}
-          <div className="relative group" ref={themeRef}>
+          {/* 6. Theme Switcher (Hidden on < lg) */}
+          <div className="relative group hidden lg:block" ref={themeRef}>
             <button
               type="button"
               onClick={() => setThemeMenuOpen(!themeMenuOpen)}
@@ -365,6 +370,71 @@ export const Header: React.FC<HeaderProps> = ({
                       </button>
                     );
                   })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 7. Overflow Menu for Narrow Screens (< 1024px) */}
+          <div className="relative group lg:hidden" ref={moreMenuRef}>
+            <button
+              type="button"
+              onClick={() => setMoreMenuOpen(!moreMenuOpen)}
+              aria-label="More Quick Actions"
+              aria-expanded={moreMenuOpen}
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FACC15] transition-colors"
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
+            {moreMenuOpen && (
+              <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50 divide-y divide-slate-100">
+                <div className="p-1 space-y-0.5">
+                  <button
+                    onClick={() => {
+                      navigate('/calendar');
+                      setMoreMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 rounded-lg text-left"
+                  >
+                    <Calendar className="w-4 h-4 text-slate-500" />
+                    <span>Calendar & Deadlines</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setHelpModalOpen(true);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 rounded-lg text-left"
+                  >
+                    <HelpCircle className="w-4 h-4 text-slate-500" />
+                    <span>Help & Guidelines</span>
+                  </button>
+                </div>
+                <div className="p-1.5">
+                  <p className="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                    Quick Theme Switch
+                  </p>
+                  {(Object.keys(THEME_CONFIGS) as ThemeMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      onClick={() => {
+                        setTheme(mode);
+                        setMoreMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-lg ${
+                        theme === mode ? 'bg-amber-50 font-semibold text-slate-900' : 'text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-slate-300"
+                          style={{ backgroundColor: THEME_CONFIGS[mode].primaryColor }}
+                        />
+                        {THEME_CONFIGS[mode].name}
+                      </span>
+                      {theme === mode && <Check className="w-3 h-3 text-slate-900" />}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Bot, Send, X, Sparkles, ExternalLink, ShieldAlert, CheckCircle2, HelpCircle } from 'lucide-react';
 import { api } from '../services/api';
 import { AskAIResult } from '../types';
@@ -18,6 +18,9 @@ export const AskAIPanel: React.FC<AskAIPanelProps> = ({ currentScreenName }) => 
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
   const [messages, setMessages] = useState<Message[]>([
     {
       role: 'assistant',
@@ -25,6 +28,24 @@ export const AskAIPanel: React.FC<AskAIPanelProps> = ({ currentScreenName }) => 
       timestamp: 'Just now'
     }
   ]);
+
+  // Handle Escape key and focus return (F15)
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
+
+  const handleClose = () => {
+    setIsOpen(false);
+    triggerRef.current?.focus();
+  };
 
   const suggestedQuestions = [
     'What are the active statutory bottlenecks on SH-49?',
@@ -75,7 +96,11 @@ export const AskAIPanel: React.FC<AskAIPanelProps> = ({ currentScreenName }) => 
       {/* Floating Entry Button */}
       {!isOpen && (
         <button
+          ref={triggerRef}
           onClick={() => setIsOpen(true)}
+          aria-label="Open TN-HDOS Ask AI Assistant"
+          aria-expanded={isOpen}
+          aria-haspopup="dialog"
           className="fixed bottom-6 right-6 bg-[#20242B] hover:bg-slate-800 text-white px-4 py-3 rounded-full shadow-xl flex items-center gap-2.5 z-40 transition-all transform hover:scale-105 border border-slate-700"
           title="Open TN-HDOS Ask AI Assistant"
         >
@@ -90,7 +115,12 @@ export const AskAIPanel: React.FC<AskAIPanelProps> = ({ currentScreenName }) => 
 
       {/* Expandable Chat Drawer */}
       {isOpen && (
-        <div className="fixed bottom-6 right-6 w-96 md:w-[420px] h-[580px] bg-white rounded-2xl shadow-2xl border border-slate-300 flex flex-col z-50 overflow-hidden animate-in slide-in-from-bottom duration-200">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ask AI Intelligence Decision Support"
+          className="fixed bottom-3 right-3 sm:bottom-6 sm:right-6 w-[calc(100vw-1.5rem)] sm:w-96 md:w-[420px] max-w-[24rem] sm:max-w-[420px] h-[580px] max-h-[calc(100vh-2rem)] bg-white rounded-2xl shadow-2xl border border-slate-300 flex flex-col z-50 overflow-hidden animate-in slide-in-from-bottom duration-200"
+        >
           {/* Header */}
           <div className="bg-[#20242B] text-white p-4 flex items-center justify-between border-b border-slate-700">
             <div className="flex items-center gap-2.5">
@@ -110,8 +140,10 @@ export const AskAIPanel: React.FC<AskAIPanelProps> = ({ currentScreenName }) => 
               </div>
             </div>
             <button
-              onClick={() => setIsOpen(false)}
-              className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+              ref={closeButtonRef}
+              onClick={handleClose}
+              aria-label="Close Ask AI Assistant"
+              className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#FACC15]"
             >
               <X className="w-5 h-5" />
             </button>
