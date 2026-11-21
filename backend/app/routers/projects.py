@@ -8,7 +8,7 @@ from app.models import (
     StakeholderResponsibility, DepartmentDependency, Approval, Issue, Document,
     EvidenceRecord, LandParcel, LegalCase, ProjectConsultant, AIIntelligenceFinding,
     AuditEvent, QualityDefectRecord, Official, Zone, Circle, Division,
-    ProjectMilestone, ProjectRisk, ProjectProgressRecord
+    ProjectMilestone, ProjectRisk, ProjectProgressRecord, WorkflowTask
 )
 from app.schemas import (
     ProjectOut, ProjectCreate, Project360DetailOut, ProjectMilestoneOut,
@@ -19,6 +19,7 @@ from app.schemas import (
 from app.auth import get_current_user, check_project_jurisdiction, require_roles
 from app.services.audit import log_audit_event
 import datetime
+import uuid
 
 router = APIRouter(prefix="/projects", tags=["Projects & Roads"])
 
@@ -156,16 +157,80 @@ def create_project_action(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    action_id = f"ACT-{project.project_code}-{datetime.datetime.utcnow().strftime('%M%S')}"
+    # 1. Resolve assigned officer to valid User (F12)
+    assigned_name = payload.get("assigned_officer", "").strip()
+    target_user = None
+
+    if payload.get("assigned_user_id"):
+        target_user = db.query(User).filter(User.id == payload.get("assigned_user_id")).first()
+
+    if not target_user and assigned_name:
+        target_user = db.query(User).filter(
+            (User.full_name.ilike(f"%{assigned_name}%")) | (User.username.ilike(f"%{assigned_name}%"))
+        ).first()
+
+    if not target_user and assigned_name:
+        # Check designation in Official
+        official = db.query(Official).filter(Official.designation.ilike(f"%{assigned_name}%")).first()
+        if official and official.user_id:
+            target_user = db.query(User).filter(User.id == official.user_id).first()
+
+    if not target_user and assigned_name:
+        # Match by name keywords/tokens (e.g., 'Ramesh' from 'Er. K. Ramesh (Superintending Engineer)')
+        tokens = [t.strip(",.()") for t in assigned_name.split() if len(t.strip(",.()")) >= 3 and t.strip(",.()").lower() not in ["the", "engineer", "superintending", "executive", "divisional"]]
+        for tok in tokens:
+            target_user = db.query(User).filter(User.full_name.ilike(f"%{tok}%")).first()
+            if target_user:
+                break
+
+    if not target_user:
+        target_user = db.query(User).filter(User.role.has(code="DE")).first()
+        if not target_user:
+            target_user = current_user
+
+    # 2. Validate target deadline (F12)
+    target_date_str = payload.get("target_date")
+    target_due_date = None
+    if target_date_str:
+        try:
+            target_due_date = datetime.datetime.strptime(target_date_str, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid target deadline format '{target_date_str}'. Expected YYYY-MM-DD."
+            )
+    else:
+        target_due_date = datetime.datetime.utcnow() + datetime.timedelta(days=14)
+
+    # 3. Create persistent WorkflowTask (F11)
+    task_ref = f"TSK-{uuid.uuid4().hex[:8].upper()}"
+    task = WorkflowTask(
+        task_reference=task_ref,
+        project_id=project.id,
+        title=payload.get("issue", "Project directive").strip(),
+        description=payload.get("remarks") or payload.get("issue"),
+        assigned_to_user_id=target_user.id,
+        created_by_user_id=current_user.id,
+        priority=payload.get("priority", "HIGH"),
+        status="Assigned",
+        due_date=target_due_date,
+        created_at=datetime.datetime.utcnow()
+    )
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+
     new_action = {
-        "action_id": action_id,
-        "issue": payload.get("issue", "Project directive"),
+        "action_id": task.task_reference,
+        "task_id": task.id,
+        "issue": task.title,
         "department": payload.get("department", "Highways Department"),
-        "assigned_officer": payload.get("assigned_officer", current_user.full_name),
-        "priority": payload.get("priority", "HIGH"),
-        "target_date": payload.get("target_date", "2026-11-30"),
-        "status": payload.get("status", "ASSIGNED"),
-        "remarks": payload.get("remarks", "Direct executive instruction")
+        "assigned_officer": target_user.full_name,
+        "assigned_user_id": target_user.id,
+        "priority": task.priority,
+        "target_date": task.due_date.strftime("%Y-%m-%d") if task.due_date else None,
+        "status": "ASSIGNED",
+        "remarks": task.description
     }
 
     log_audit_event(
@@ -173,7 +238,7 @@ def create_project_action(
         action="CREATE_ACTION",
         entity_type="PROJECT",
         entity_id=project.id,
-        entity_reference=action_id,
+        entity_reference=task_ref,
         user=current_user,
         changes=new_action
     )
@@ -191,7 +256,7 @@ def create_project_quality_observation(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    defect_code = f"QC-{project.project_code}-{datetime.datetime.utcnow().strftime('%M%S')}"
+    defect_code = f"QC-{project.project_code}-{uuid.uuid4().hex[:8].upper()}"
     new_obs = QualityDefectRecord(
         defect_code=defect_code,
         project_id=project.id,
@@ -1144,88 +1209,6 @@ def create_project(
     )
     
     return build_project_out(project)
-
-@router.post("/{project_id}/actions")
-def create_project_action(
-    project_id: int,
-    payload: dict = Body(...),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-
-    action_id = f"ACT-{project.project_code}-{datetime.datetime.utcnow().strftime('%M%S')}"
-    new_action = {
-        "action_id": action_id,
-        "issue": payload.get("issue", "Project directive"),
-        "department": payload.get("department", "Highways Department"),
-        "assigned_officer": payload.get("assigned_officer", current_user.full_name),
-        "priority": payload.get("priority", "HIGH"),
-        "target_date": payload.get("target_date", "2026-11-30"),
-        "status": payload.get("status", "ASSIGNED"),
-        "remarks": payload.get("remarks", "Direct executive instruction")
-    }
-
-    log_audit_event(
-        db=db,
-        action="CREATE_ACTION",
-        entity_type="PROJECT",
-        entity_id=project.id,
-        entity_reference=action_id,
-        user=current_user,
-        changes=new_action
-    )
-
-    return {"message": "Action assigned successfully", "action": new_action}
-
-@router.post("/{project_id}/quality-observations")
-def create_project_quality_observation(
-    project_id: int,
-    payload: dict = Body(...),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-
-    defect_code = f"QC-{project.project_code}-{datetime.datetime.utcnow().strftime('%M%S')}"
-    new_obs = QualityDefectRecord(
-        defect_code=defect_code,
-        project_id=project.id,
-        road_id=project.road_id,
-        defect_type=payload.get("defect_type", "Open NCR"),
-        observation_notes=payload.get("observation_notes", "Observation logged during inspection"),
-        severity=payload.get("severity", "MEDIUM"),
-        corrective_action_status=payload.get("status", "PENDING_RECTIFICATION"),
-        responsible_engineer=payload.get("responsible_engineer", current_user.full_name)
-    )
-    db.add(new_obs)
-    db.commit()
-    db.refresh(new_obs)
-
-    log_audit_event(
-        db=db,
-        action="CREATE_QUALITY_DEFECT",
-        entity_type="PROJECT",
-        entity_id=project.id,
-        entity_reference=defect_code,
-        user=current_user,
-        changes={"defect_code": defect_code, "severity": new_obs.severity}
-    )
-
-    return {
-        "message": "Quality observation recorded successfully",
-        "record": {
-            "defect_reference": new_obs.defect_code,
-            "component_type": new_obs.defect_type,
-            "description": new_obs.observation_notes,
-            "severity": new_obs.severity,
-            "status": new_obs.corrective_action_status
-        }
-    }
 
 
 

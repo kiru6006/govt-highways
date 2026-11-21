@@ -289,6 +289,22 @@ def test_project_360_action_creation_and_audit(client: TestClient):
     assert "action" in data
     assert data["action"]["issue"] == payload["issue"]
     assert data["action"]["status"] == "ASSIGNED"
+    assert data["action"]["action_id"].startswith("TSK-")
+    assert "task_id" in data["action"]
+
+    # Verify task persisted and queryable via workflows API (F11)
+    wf_res = client.get("/api/v1/workflows", headers=headers)
+    assert wf_res.status_code == 200
+    tasks = wf_res.json()
+    created_task = next((t for t in tasks if t["task_reference"] == data["action"]["action_id"]), None)
+    assert created_task is not None
+    assert created_task["title"] == payload["issue"]
+
+    # Verify invalid target_date rejected with 400 (F12)
+    bad_payload = dict(payload, target_date="25-11-2026")
+    bad_res = client.post("/api/v1/projects/4/actions", json=bad_payload, headers=headers)
+    assert bad_res.status_code == 400
+    assert "Invalid target deadline format" in bad_res.json()["detail"]
 
 def test_project_360_quality_observation_and_audit(client: TestClient):
     """
