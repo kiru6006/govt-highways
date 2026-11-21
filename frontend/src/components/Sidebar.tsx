@@ -87,8 +87,8 @@ export const navigationItems: NavItem[] = [
   { id: 'approvals_audit', name: 'Approvals & Delegation', path: '/approvals-audit', icon: ShieldCheck, badge: 'G.O. 11/29', badgeColor: 'bg-indigo-50 text-indigo-800 border border-indigo-300', groupId: 'commercial' },
   { id: 'sor_ingestion', name: 'SoR Ingestion Parser', path: '/sor-ingestion', icon: FileUp, badge: 'Workbench', badgeColor: 'bg-teal-50 text-teal-800 border border-teal-300', groupId: 'commercial' },
   { id: 'cost_audit', name: 'Cost Audit & Exceptions', path: '/cost-audit', icon: Scale, badge: '10-Point', badgeColor: 'bg-emerald-50 text-emerald-800 border border-emerald-300', groupId: 'commercial' },
-  { id: '8', name: 'Finance & Procurement', path: '/finance', icon: CircleDollarSign, groupId: 'commercial' },
-  { id: '9', name: 'Contractor Intelligence', path: '/contractors', icon: Briefcase, groupId: 'commercial' },
+  { id: '8', name: 'Finance & Procurement', path: '/finance', icon: CircleDollarSign, badge: 'Planned', badgeColor: 'bg-slate-100 text-slate-600 border border-slate-300', groupId: 'commercial' },
+  { id: '9', name: 'Contractor Intelligence', path: '/contractors', icon: Briefcase, badge: 'Planned', badgeColor: 'bg-slate-100 text-slate-600 border border-slate-300', groupId: 'commercial' },
   { id: '5', name: 'People & Directory', path: '/directory', icon: Users, groupId: 'commercial' },
 
   // Domain 5: Governance & Coordination (Control Layer)
@@ -96,7 +96,7 @@ export const navigationItems: NavItem[] = [
   { id: 'land_litigation', name: 'Land & Litigation Intelligence', path: '/land-litigation', icon: Scale, badge: 'Control', badgeColor: 'bg-emerald-50 text-emerald-800 border border-emerald-300', groupId: 'governance' },
   { id: '13', name: 'Land & Utility Coord', path: '/land-utility', icon: MapPin, groupId: 'governance' },
   { id: '14', name: 'Governance & Legal', path: '/compliance', icon: Scale, badge: 'Statutory', badgeColor: 'bg-emerald-50 text-emerald-800 border border-emerald-300', groupId: 'governance' },
-  { id: '15', name: 'Citizen Services', path: '/citizen-services', icon: HeartHandshake, groupId: 'governance' },
+  { id: '15', name: 'Citizen Services', path: '/citizen-services', icon: HeartHandshake, badge: 'Planned', badgeColor: 'bg-slate-100 text-slate-600 border border-slate-300', groupId: 'governance' },
   { id: '2', name: 'Leakage Intelligence', path: '/leakage', icon: ShieldAlert, badge: 'Vigilance', badgeColor: 'bg-red-50 text-red-800 border border-red-300', groupId: 'governance' },
 
   // Domain 6: Digital Office & Utilities (Utility Layer)
@@ -104,7 +104,7 @@ export const navigationItems: NavItem[] = [
   { id: 'calendar', name: 'Unified Calendar', path: '/calendar', icon: Calendar, groupId: 'digital_office' },
   { id: 'messages', name: 'Discussions & Chat', path: '/messages', icon: MessageSquare, badge: 'Govt', badgeColor: 'bg-emerald-50 text-emerald-800 border border-emerald-300', groupId: 'digital_office' },
   { id: 'notifications', name: 'Notifications & Alerts', path: '/notifications', icon: Bell, badge: 'Live', badgeColor: 'bg-red-50 text-red-800 border border-red-300', groupId: 'digital_office' },
-  { id: '17', name: 'System Administration', path: '/admin', icon: Settings, groupId: 'digital_office' },
+  { id: '17', name: 'System Administration', path: '/admin', icon: Settings, badge: 'Planned', badgeColor: 'bg-slate-100 text-slate-600 border border-slate-300', groupId: 'digital_office' },
 ];
 
 export const navigationGroups: NavGroup[] = [

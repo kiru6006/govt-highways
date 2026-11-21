@@ -158,6 +158,17 @@ export const SoRIngestionPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Simulation Notice Banner (F16) */}
+      <div className="bg-amber-50 border border-amber-300 px-4 py-2.5 rounded-xl text-xs text-amber-900 font-medium flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
+          <span>Simulated extraction (demonstration pipeline): Staged records reflect actual parsed rows from TN SoR 2026–2027 Volume I.</span>
+        </div>
+        <span className="font-mono text-[10px] bg-amber-200 text-amber-900 px-2 py-0.5 rounded font-bold uppercase tracking-wider shrink-0">
+          Simulation
+        </span>
+      </div>
+
       {/* Overview Cards */}
       {activeJob && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

@@ -18,6 +18,16 @@ def ask_ai_endpoint(
     
     # Grounding references from existing database context
     grounding = []
+
+    # Priority 1: Ground with specifically focused record from screen context (F17)
+    if payload.selected_record_id:
+        target_proj = db.query(Project).filter(Project.id == payload.selected_record_id).first()
+        if target_proj:
+            grounding.append({
+                "type": "Focused Project Context",
+                "reference": target_proj.project_code,
+                "detail": f"{target_proj.title} (ID #{target_proj.id}, Sanctioned: ₹{target_proj.sanctioned_cost_cr} Cr, Status: {target_proj.status})"
+            })
     
     # Check if querying about delays / bottlenecks
     if "delay" in query_text or "bottleneck" in query_text or "clearance" in query_text:

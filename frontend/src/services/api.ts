@@ -2829,11 +2829,16 @@ export const api = {
   },
 
   // Ask AI
-  askAI: async (query: string, screenContext: string) => {
+  askAI: async (query: string, screenContext: string, selectedRecordType?: string, selectedRecordId?: number) => {
     try {
       return await request<AskAIResult>('/ai/query', {
         method: 'POST',
-        body: JSON.stringify({ query, screen_context: screenContext }),
+        body: JSON.stringify({
+          query,
+          screen_context: screenContext,
+          selected_record_type: selectedRecordType,
+          selected_record_id: selectedRecordId,
+        }),
       });
     } catch {
       const q = query.toLowerCase();

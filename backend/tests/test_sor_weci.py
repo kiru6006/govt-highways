@@ -523,5 +523,21 @@ def test_25_bill_validation_project_scoping_and_unknown_rate_rejection(client):
     assert "Unverified / Unknown item code" in data["rate_spikes"][0]["threshold_rule"]
 
 
+def test_26_sor_simulated_ingestion_count_fidelity(client):
+    """Test 26: Ingestion job creates actual staged rows and reports exact row count (F16)."""
+    post_res = client.post("/api/v1/sor-weci/ingestion/jobs?file_name=test_schedule_2026.pdf&page_range=311-352")
+    assert post_res.status_code == 200
+    job = post_res.json()
+    assert job["status"] == "STAGED_SIMULATION"
+    assert job["total_items_extracted"] == 5
+    assert "[Simulated extraction]" in job["file_name"]
+
+    items_res = client.get(f"/api/v1/sor-weci/ingestion/jobs/{job['id']}/staged-items")
+    assert items_res.status_code == 200
+    staged_items = items_res.json()
+    assert len(staged_items) == job["total_items_extracted"] == 5
+
+
+
 
 

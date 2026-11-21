@@ -106,7 +106,9 @@ def test_ask_ai_persistent_endpoint(client: TestClient):
     
     payload = {
         "query": "What are the critical bottlenecks on SH-49 ECR project?",
-        "screen_context": "Executive Command Centre"
+        "screen_context": "Executive Command Centre",
+        "selected_record_type": "PROJECT",
+        "selected_record_id": 1
     }
     res = client.post("/api/v1/ai/query", json=payload, headers=headers)
     assert res.status_code == 200
@@ -115,4 +117,8 @@ def test_ask_ai_persistent_endpoint(client: TestClient):
     assert "DEMO DATA ONLY" in data["disclaimer"]
     assert len(data["grounding_references"]) > 0
     assert len(data["suggested_actions"]) > 0
+    # Verify contextual project grounding (F17)
+    focused_ref = next((g for g in data["grounding_references"] if g.get("type") == "Focused Project Context"), None)
+    assert focused_ref is not None
+    assert "PRJ-" in focused_ref["reference"]
 

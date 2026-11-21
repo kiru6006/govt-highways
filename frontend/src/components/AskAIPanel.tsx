@@ -69,7 +69,17 @@ export const AskAIPanel: React.FC<AskAIPanelProps> = ({ currentScreenName }) => 
     setLoading(true);
 
     try {
-      const res = await api.askAI(textToSend, currentScreenName);
+      // Contextual record detection from active URL search or hash (F17)
+      const urlParams = new URLSearchParams(window.location.search || window.location.hash.split('?')[1]);
+      const recordIdRaw = urlParams.get('id') || urlParams.get('project_id');
+      const activeRecordId = recordIdRaw ? parseInt(recordIdRaw, 10) : undefined;
+
+      const res = await api.askAI(
+        textToSend,
+        currentScreenName,
+        activeRecordId ? 'PROJECT' : undefined,
+        activeRecordId
+      );
       const assistantMsg: Message = {
         role: 'assistant',
         content: res.answer,

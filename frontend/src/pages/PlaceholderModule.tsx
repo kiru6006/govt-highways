@@ -123,8 +123,8 @@ export const PlaceholderModule: React.FC = () => {
               <h2 className="text-xl font-bold text-slate-900 tracking-tight">
                 {currentNav.name}
               </h2>
-              <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
-                Foundation Established (Phase 1)
+              <span className="bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
+                Planned (Future Phase) — Specification in TN-HDOS Roadmap
               </span>
             </div>
             <p className="text-sm text-slate-600 mt-1">

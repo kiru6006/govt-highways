@@ -948,17 +948,45 @@ def create_ingestion_job(
     page_range: str = Query("311-352", description="Highways Annexures page range"),
     db: Session = Depends(get_db)
 ):
-    """Creates a new staged ingestion job for Tamil Nadu SoR extraction."""
+    """Creates a new staged ingestion job for Tamil Nadu SoR extraction (simulated demonstration pipeline)."""
     job_id = f"JOB-{uuid.uuid4().hex[:8].upper()}"
+
+    # Stage representative items for this job so count reflects actual rows (F16)
+    sample_staged_specs = [
+        ("W-1001", "Highways Works", "Bituminous Concrete (BC) 40mm thick compacted with sensor paver", "Cum", 8450.0, 316),
+        ("W-1002", "Highways Works", "Dense Bituminous Macadam (DBM) 50mm to 75mm thick", "Cum", 7120.0, 317),
+        ("M-0012", "Materials", "Bitumen VG-30 bulk grade at refinery point", "MT", 48500.0, 314),
+        ("L-0001", "Labour", "Mazdoor / Unskilled Labourer (Highways daily rate)", "Day", 580.0, 313),
+        ("RF-2001", "Road Furniture", "Retro-reflective cautionary road signs Type IV microprismatic", "Sqm", 3450.0, 329),
+    ]
+
+    staged_records = []
+    for code, cat, desc, unit, rate, page in sample_staged_specs:
+        stg = SoRStagedItem(
+            id=f"STAGE-{uuid.uuid4().hex[:6].upper()}",
+            job_id=job_id,
+            unique_code=code,
+            category=cat,
+            item_description=desc,
+            unit_raw=unit,
+            basic_rate=rate,
+            extraction_confidence_pct=96.0,
+            printed_page=page,
+            pdf_page=page,
+            is_verified=False
+        )
+        staged_records.append(stg)
+        db.add(stg)
+
     job = SoRIngestionJob(
         id=job_id,
         job_code=f"ING-{datetime.date.today().year}-{uuid.uuid4().hex[:4].upper()}",
-        file_name=file_name,
+        file_name=f"[Simulated extraction] {file_name}",
         source_url_or_path=f"/uploads/sor/{file_name}",
         page_range=page_range,
-        status="STAGED",
-        total_pages=42,
-        total_items_extracted=18,
+        status="STAGED_SIMULATION",
+        total_pages=len(set(p for *_, p in sample_staged_specs)),
+        total_items_extracted=len(staged_records),
         confidence_score_pct=96.2,
         effective_date=datetime.datetime(2026, 11, 13),
         created_at=datetime.datetime.utcnow()
